@@ -42,32 +42,41 @@ if [ "$DO_APT" = "1" ]; then
         python3-serial python3-numpy python3-yaml git cmake build-essential
 fi
 
-step "[2/7] Livox-SDK2 (system-wide, needs sudo)"
-if [ ! -f /usr/local/lib/liblivox_sdk_shared.so ]; then
-    mkdir -p "$DEPS"
-    if [ ! -d "$DEPS/Livox-SDK2" ]; then
-        git clone https://github.com/Livox-SDK/Livox-SDK2.git "$DEPS/Livox-SDK2"
-    fi
-    cmake -S "$DEPS/Livox-SDK2" -B "$DEPS/Livox-SDK2/build" -DCMAKE_BUILD_TYPE=Release
-    cmake --build "$DEPS/Livox-SDK2/build" -j"$(nproc)"
-    sudo cmake --install "$DEPS/Livox-SDK2/build"
-    sudo ldconfig
-else
-    echo "already installed"
-fi
+# shellcheck disable=SC1091
+source /opt/ros/humble/setup.bash
 
-step "[3/7] livox_ros_driver2 (ROS 2 package built from source)"
+livox_driver_prefix() { ros2 pkg prefix livox_ros_driver2 2>/dev/null; }
+
+step "[2/7] Livox-SDK2 + [3/7] livox_ros_driver2"
 LIVOX_WS="$DEPS/ws_livox"
-if [ ! -f "$LIVOX_WS/install/setup.bash" ]; then
-    mkdir -p "$LIVOX_WS/src"
-    if [ ! -d "$LIVOX_WS/src/livox_ros_driver2" ]; then
-        git clone https://github.com/Livox-SDK/livox_ros_driver2.git "$LIVOX_WS/src/livox_ros_driver2"
-    fi
-    # shellcheck disable=SC1091
-    source /opt/ros/humble/setup.bash
-    (cd "$LIVOX_WS/src/livox_ros_driver2" && ./build.sh humble)
+if [ -n "$(livox_driver_prefix)" ]; then
+    # Already available on this machine (an existing workspace sourced from ~/.bashrc).
+    echo "livox_ros_driver2 is already available: $(livox_driver_prefix)"
+    echo "-> nothing to build, the existing installation is used."
+    LIVOX_WS=""
 else
-    echo "already built"
+    if ! ls /usr/local/lib/liblivox_sdk_shared.so /usr/local/lib/liblivox_lidar_sdk_shared.so >/dev/null 2>&1; then
+        echo "-- Livox-SDK2 is missing (no liblivox_sdk_shared.so / liblivox_lidar_sdk_shared.so in /usr/local/lib)"
+        mkdir -p "$DEPS"
+        if [ ! -d "$DEPS/Livox-SDK2" ]; then
+            git clone https://github.com/Livox-SDK/Livox-SDK2.git "$DEPS/Livox-SDK2"
+        fi
+        cmake -S "$DEPS/Livox-SDK2" -B "$DEPS/Livox-SDK2/build" -DCMAKE_BUILD_TYPE=Release
+        cmake --build "$DEPS/Livox-SDK2/build" -j"$(nproc)"
+        sudo cmake --install "$DEPS/Livox-SDK2/build"
+        sudo ldconfig
+    else
+        echo "-- Livox-SDK2 shared library already installed"
+    fi
+    if [ ! -f "$LIVOX_WS/install/setup.bash" ]; then
+        mkdir -p "$LIVOX_WS/src"
+        if [ ! -d "$LIVOX_WS/src/livox_ros_driver2" ]; then
+            git clone https://github.com/Livox-SDK/livox_ros_driver2.git "$LIVOX_WS/src/livox_ros_driver2"
+        fi
+        (cd "$LIVOX_WS/src/livox_ros_driver2" && ./build.sh humble)
+    else
+        echo "-- livox_ros_driver2 already built in $LIVOX_WS"
+    fi
 fi
 
 step "[4/7] serial port permissions and udev rule (/dev/omnicar)"
@@ -80,7 +89,9 @@ if systemctl is-enabled --quiet ModemManager 2>/dev/null; then
 fi
 
 step "[5/7] network for the Mid-360"
-if [ -n "$NET_IFACE" ]; then
+if ip -4 -o addr show | grep -q " 192\.168\.1\.50/"; then
+    echo "already configured: an interface has 192.168.1.50/24 ($(ip -4 -o addr show | grep ' 192\.168\.1\.50/' | awk '{print $2}' | tr '\n' ' ')). Nothing to do."
+elif [ -n "$NET_IFACE" ]; then
     sudo nmcli connection delete omnicar-lidar 2>/dev/null || true
     sudo nmcli connection add type ethernet ifname "$NET_IFACE" con-name omnicar-lidar ipv4.method manual \
         ipv4.addresses 192.168.1.50/24 ipv4.never-default yes ipv6.method disabled connection.autoconnect yes
@@ -92,15 +103,15 @@ fi
 
 step "[6/7] environment file"
 ENV_FILE="$HOME/.omnicar_env.sh"
-cat > "$ENV_FILE" <<EOF
-# source this file (or add it to ~/.bashrc) to work with the omnicar:
-source /opt/ros/humble/setup.bash
-source "$LIVOX_WS/install/setup.bash"
-source "$PROJECT/ros2_ws/install/setup.bash"
-export LD_LIBRARY_PATH=\\$LD_LIBRARY_PATH:/usr/local/lib
-export ROS_DOMAIN_ID=\${ROS_DOMAIN_ID:-42}
-export ROS_LOCALHOST_ONLY=\${ROS_LOCALHOST_ONLY:-1}
-EOF
+{
+    echo "# source this file (or add it to ~/.bashrc) to work with the omnicar:"
+    echo "source /opt/ros/humble/setup.bash"
+    [ -n "$LIVOX_WS" ] && echo "source $LIVOX_WS/install/setup.bash"
+    echo "source $PROJECT/ros2_ws/install/setup.bash"
+    echo 'export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/lib'
+    echo 'export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-42}'
+    echo 'export ROS_LOCALHOST_ONLY=${ROS_LOCALHOST_ONLY:-1}'
+} > "$ENV_FILE"
 grep -q "omnicar_env.sh" "$HOME/.bashrc" 2>/dev/null || echo "[ -f $ENV_FILE ] && source $ENV_FILE" >> "$HOME/.bashrc"
 echo "wrote $ENV_FILE (ROS_DOMAIN_ID=42, ROS_LOCALHOST_ONLY=1 unless already set)"
 
@@ -108,8 +119,7 @@ step "[7/7] build the ROS 2 workspace in place"
 if [ "$DO_BUILD" = "1" ]; then
     # shellcheck disable=SC1091
     source /opt/ros/humble/setup.bash
-    # shellcheck disable=SC1091
-    source "$LIVOX_WS/install/setup.bash"
+    [ -n "$LIVOX_WS" ] && source "$LIVOX_WS/install/setup.bash"
     (cd "$PROJECT/ros2_ws" && colcon build --symlink-install)
 else
     echo "skipped"

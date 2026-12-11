@@ -41,11 +41,15 @@ It is idempotent and does:
 1. **apt**: `navigation2`, `nav2_bringup`, `slam_toolbox`, `pointcloud_to_laserscan`,
    `teleop_twist_keyboard`, `twist_mux`, `rviz2`, `pcl_ros`, `pcl_conversions`,
    `python3-serial`, `python3-numpy`, `python3-yaml`, build tools.
-2. **Livox-SDK2** from source → `/usr/local/lib/liblivox_sdk_shared.so` (+ `ldconfig`).
-3. **livox_ros_driver2** from source (`./build.sh humble`) into `~/omnicar_deps/ws_livox`.
+2. **Livox-SDK2** — skipped when a shared library is already in `/usr/local/lib`
+   (`liblivox_sdk_shared.so` or the newer `liblivox_lidar_sdk_shared.so`).
+3. **livox_ros_driver2** — skipped when the package is already available (an existing
+   workspace sourced from `~/.bashrc`, as on `columbina` with `~/mid360_ws`); otherwise built
+   from source (`./build.sh humble`) into `~/omnicar_deps/ws_livox`.
 4. **Serial access**: user in `dialout`, udev rule `udev/99-omnicar.rules` → `/dev/omnicar`,
    ModemManager disabled (it would probe the port with AT commands and hold it for ~30 s).
-5. **Network** for the Mid-360: static `192.168.1.50/24` on the given interface.
+5. **Network** for the Mid-360: static `192.168.1.50/24` on the given interface — skipped when
+   some interface already has that address (`ip addr`).
 6. **Environment file** `~/.omnicar_env.sh` (sourced from `~/.bashrc`): ROS, the livox
    workspace, this workspace, `LD_LIBRARY_PATH`, `ROS_DOMAIN_ID=42`, `ROS_LOCALHOST_ONLY=1`.
    Set `ROS_LOCALHOST_ONLY=0` before sourcing if RViz should run on another computer.
@@ -63,7 +67,7 @@ once more (config files are installed by copy/symlink).
 ```bash
 source ~/.omnicar_env.sh
 ls -l /dev/omnicar                     # -> /dev/ttyACM?  (board connected, powered)
-ls /usr/local/lib | grep livox          # liblivox_sdk_shared.so
+ls /usr/local/lib | grep livox          # liblivox_sdk_shared.so or liblivox_lidar_sdk_shared.so
 ros2 pkg prefix livox_ros_driver2       # /home/<user>/omnicar_deps/ws_livox/install/livox_ros_driver2
 ros2 pkg executables omnicar_base       # base_controller, fake_mcu, odom_check, serial_bridge
 ping -c 3 192.168.1.100                 # the lidar
