@@ -2,6 +2,7 @@
 # Copy this project to the NUC over SSH (rsync) and optionally build it there.
 #
 #   NUC_HOST=robot@192.168.1.20 bash scripts/sync_to_nuc.sh            # copy only
+#   DEST=qx_ws NUC_HOST=user@host bash scripts/sync_to_nuc.sh          # into ~/qx_ws instead of ~/SchoolRobotCompePrac2
 #   NUC_HOST=robot@192.168.1.20 bash scripts/sync_to_nuc.sh --build    # + colcon build
 #   NUC_HOST=... bash scripts/sync_to_nuc.sh --dry-run
 #
@@ -23,9 +24,12 @@ if [ -z "$NUC_HOST" ]; then
     echo "set NUC_HOST, e.g.:  NUC_HOST=robot@192.168.1.20 bash scripts/sync_to_nuc.sh" >&2
     exit 2
 fi
+# NUC_SSH_OPTS: extra ssh options, e.g. when the remote is reached by IP but its host key
+# is stored under a name:  NUC_SSH_OPTS="-o HostKeyAlias=columbina.local"
+SSH_CMD="ssh $NUC_SSH_OPTS"
 
 echo "==> rsync $PROJECT/ -> $NUC_HOST:~/$DEST/"
-rsync -az --delete --info=stats1 $DRY \
+rsync -az --delete --info=stats1 $DRY -e "$SSH_CMD" \
     --exclude='/firmware/omnicar_f4/gcc/build/' \
     --exclude='/firmware/omnicar_f4/tests/host/test_protocol' \
     --exclude='/ros2_ws/build/' --exclude='/ros2_ws/install/' --exclude='/ros2_ws/log/' \
@@ -35,6 +39,6 @@ rsync -az --delete --info=stats1 $DRY \
 
 if [ "$DO_BUILD" = "1" ] && [ -z "$DRY" ]; then
     echo "==> building on the NUC"
-    ssh "$NUC_HOST" "source /opt/ros/humble/setup.bash && cd ~/$DEST/ros2_ws && colcon build --symlink-install && echo BUILD_OK"
+    $SSH_CMD "$NUC_HOST" "source /opt/ros/humble/setup.bash && cd ~/$DEST/ros2_ws && colcon build --symlink-install && echo BUILD_OK"
 fi
 echo "done."
