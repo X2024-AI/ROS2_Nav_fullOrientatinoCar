@@ -1,0 +1,38 @@
+# ---- ROS 2 / colcon ----
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+build/
+install/
+log/
+
+# ---- firmware build outputs ----
+firmware/omnicar_f4/gcc/build/
+firmware/omnicar_f4/tests/host/test_protocol
+# Keil objects/listings (the scatter file pid_control.sct is kept)
+firmware/omnicar_f4/MDK-ARM/pid_control/*
+!firmware/omnicar_f4/MDK-ARM/pid_control/pid_control.sct
+firmware/omnicar_f4/MDK-ARM/RTE/
+*.uvguix.*
+*.JLinkLog.txt
+*.bak
+*.dep
+*.lst
+*.map
+
+# ---- vendor documents (DJI manuals: copyrighted, keep them out of the repo) ----
+firmware/omnicar_f4/*.pdf
+
+# ---- editor / OS ----
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# maps built on the real robot are kept (maps/*.pgm, *.yaml) on purpose

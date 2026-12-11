@@ -1,0 +1,26 @@
+# pointcloud_to_laserscan: Mid-360 point cloud -> 2D laser scan for SLAM/AMCL/costmaps.
+#
+# The slab [min_height, max_height] is measured in target_frame, i.e. above the
+# floor. With the lidar ~0.22 m up, its -7 deg lower FOV reaches 0.10 m above the
+# floor only out to ~1 m, so obstacles lower than the lidar plane are seen only
+# when they are close / tall enough: do not rely on this scan for objects lower
+# than ~0.1 m beyond ~2 m (see docs/hardware.md).
+#
+# Values marked MEASURE are overridden by robot.launch.py from config/robot.yaml.
+pointcloud_to_laserscan:
+  ros__parameters:
+    use_sim_time: false
+    target_frame: base_footprint
+    transform_tolerance: 0.05
+    input_queue_size: 1
+    output_queue_size: 10
+    min_height: 0.10               # MEASURE (scan_min_height)
+    max_height: 0.60               # MEASURE (scan_max_height)
+    angle_min: -3.141592653589793
+    angle_max: 3.141592653589793
+    angle_increment: 0.0043633231  # 0.25 deg -> 1440 rays over 360 deg
+    scan_time: 0.1                 # the Mid-360 publishes at 10 Hz
+    range_min: 0.30                # MEASURE (scan_range_min): hides the chassis
+    range_max: 20.0                # MEASURE (scan_range_max)
+    use_inf: true                  # no return -> +inf (costmaps clear the ray)
+    inf_epsilon: 1.0

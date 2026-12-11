@@ -1,0 +1,19 @@
+# udev rules for the omnicar base controller.
+#
+# Install (on the NUC):  sudo cp udev/99-omnicar.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+# or:                   bash scripts/install_udev.sh
+# Check with:           udevadm info /dev/ttyACM0 | grep -E "OMNICAR|ID_MM|devlink"
+
+# RoboMaster Type-C board with the omnicar firmware: USB CDC virtual COM port.
+# VID:PID 0483:5740 and the serial string come from USB_DEVICE/App/usbd_desc.c;
+# the serial match makes the symlink unique even if other ST VCPs are plugged in.
+# MODE/GROUP: members of "dialout" may open it without root.
+# ID_MM_DEVICE_IGNORE: stop ModemManager from probing the port with AT commands
+# (it would hold the port for ~30 s and inject garbage into the CMD parser).
+SUBSYSTEM=="tty", ACTION=="add", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", ATTRS{serial}=="OMNICAR-TYPEC-0001", SYMLINK+="omnicar", MODE="0660", GROUP="dialout", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ACTION=="add", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# Optional: a USB-UART adapter (CH340 / CP210x / FTDI) instead of the on-board USB.
+SUBSYSTEM=="tty", ACTION=="add", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", ENV{ID_MM_DEVICE_IGNORE}="1", TAG+="uaccess"
+SUBSYSTEM=="tty", ACTION=="add", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", ENV{ID_MM_DEVICE_IGNORE}="1", TAG+="uaccess"
+SUBSYSTEM=="tty", ACTION=="add", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", ENV{ID_MM_DEVICE_IGNORE}="1", TAG+="uaccess"

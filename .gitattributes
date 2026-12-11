@@ -1,0 +1,5 @@
+# Store every file byte-for-byte: the Keil/STM32 sources use CRLF and must not be
+# converted (core.autocrlf would break them for Windows).
+* -text
+*.png binary
+*.pgm binary

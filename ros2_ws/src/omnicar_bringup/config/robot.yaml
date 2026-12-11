@@ -1,0 +1,63 @@
+# Single source of truth for the robot's geometry and limits.
+#
+# This file feeds the base_controller node (wheel mixer scale, odometry, limits),
+# the lidar static TF and the Nav2 footprint. There is no URDF: the car is
+# controlled with the original firmware's mixer. Every value marked "MEASURE"
+# is a placeholder until the real robot is measured (see docs/calibration.md).
+
+omnicar:
+  # ---- wheels (M3508 + C620, X configuration) ----
+  wheel_radius: 0.050              # MEASURE: wheel radius [m]
+  wheel_width: 0.040
+  # [x, y, rolling_direction_deg] of each wheel's contact point in the body
+  # frame (x forward, y left). The angle is the direction in which a POSITIVE
+  # physical wheel speed rolls. Defaults = X configuration relative to the
+  # firmware's own "forward":
+  #   wheel 1 front-left, 2 front-right, 3 rear-right, 4 rear-left.
+  wheel_poses:
+    - [0.200, 0.180, -45.0]        # MEASURE: half length / half width
+    - [0.200, -0.180, -135.0]
+    - [-0.200, -0.180, 135.0]
+    - [-0.200, 0.180, 45.0]
+  # Flip a wheel to -1 if that motor turns the wrong way (calibration step 3).
+  wheel_signs: [1.0, 1.0, 1.0, 1.0]
+  wheel_names: [wheel_1_joint, wheel_2_joint, wheel_3_joint, wheel_4_joint]
+
+  # ---- frames ----
+  base_frame: base_footprint
+  odom_frame: odom
+
+  # ---- velocity limits applied by base_controller (last line of defence;
+  #      Nav2 has its own limits in nav2_params.yaml) ----
+  max_vx: 1.0
+  min_vx: -0.6
+  max_vy: 0.5
+  max_wz: 1.5
+  wheel_speed_limit: 40.0          # rad/s at the wheel = ~7300 rotor rpm (M3508 max ~9300)
+  min_wheel_speed: 0.3             # rad/s: below this a wheel would only stall
+  # Slew-rate limits on the commanded twist, always active in base_controller
+  # (nav2's velocity_smoother has its own limits in nav2_params.yaml).
+  max_accel_xy: 2.5                # m/s^2
+  max_decel_xy: 3.0
+  max_accel_wz: 3.2                # rad/s^2
+  max_decel_wz: 4.0
+
+  # ---- Livox Mid-360 ----
+  lidar_frame: livox_frame
+  # MEASURE: position of the lidar origin in base_link (x fwd, y left, z up).
+  # Livox convention: x forward (arrow on the top cover), y left, z up.
+  lidar_x: 0.0
+  lidar_y: 0.0
+  lidar_z: 0.220
+  lidar_roll: 0.0
+  lidar_pitch: 0.0
+  lidar_yaw: 0.0
+  # Slab projected to the 2D scan, in base_footprint (height above the floor).
+  # Low obstacles closer than ~2 m can be in the Mid-360's -7 deg blind zone.
+  scan_min_height: 0.10
+  scan_max_height: 0.60
+  scan_range_min: 0.30             # drops returns from the robot's own chassis
+  scan_range_max: 20.0
+
+  # ---- Nav2 costmap footprint (polygon that contains the whole robot) ----
+  footprint: "[[0.21, 0.19], [0.21, -0.19], [-0.21, -0.19], [-0.21, 0.19]]"   # MEASURE

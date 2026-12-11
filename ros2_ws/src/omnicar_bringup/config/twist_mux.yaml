@@ -1,0 +1,25 @@
+# twist_mux: teleop overrides navigation; the e-stop locks everything.
+#
+#   cmd_vel_teleop  (teleop_twist_keyboard)        priority 100
+#   cmd_vel_nav     (controller + behaviour server) priority 10
+#   -> cmd_vel_mux -> velocity_smoother -> cmd_vel -> base_controller
+#
+# The e-stop lock (published by base_controller, latched at 5 Hz) blocks all
+# inputs: twist_mux then publishes zero and the smoother ramps the robot down.
+twist_mux:
+  ros__parameters:
+    use_sim_time: false
+    topics:
+      navigation:
+        topic: cmd_vel_nav
+        timeout: 0.5
+        priority: 10
+      teleop:
+        topic: cmd_vel_teleop
+        timeout: 0.5
+        priority: 100
+    locks:
+      estop:
+        topic: estop
+        timeout: 0.0
+        priority: 255

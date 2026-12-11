@@ -1,0 +1,12 @@
+# Patrol waypoints for:  ros2 run omnicar_bringup patrol
+#
+# These are EXAMPLES in an unknown frame - record your own:
+#   ros2 run omnicar_bringup patrol --record        # appends the current AMCL pose
+# or edit by hand.  yaw is in degrees; omit it (a 2-element entry) to keep the
+# heading of the previous waypoint.
+frame: map
+waypoints:
+  - [1.0, 0.0, 0]
+  - [1.0, 1.0]
+  - [0.0, 1.0]
+  - [0.0, 0.0]
