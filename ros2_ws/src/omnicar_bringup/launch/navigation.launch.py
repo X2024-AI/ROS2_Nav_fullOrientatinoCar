@@ -54,6 +54,8 @@ def _configured_params(bringup: str, robot: dict, bt: str, holonomic: bool) -> s
         available = sorted(f for f in os.listdir(os.path.join(bringup, "config", "bt")) if f.endswith(".xml"))
         raise RuntimeError("behaviour tree %r not found; available: %s" % (bt, ", ".join(available)))
     params["bt_navigator"]["ros__parameters"]["default_nav_to_pose_bt_xml"] = bt_path
+    params["bt_navigator"]["ros__parameters"]["default_nav_through_poses_bt_xml"] = os.path.join(
+        bringup, "config", "bt", "nav_bt_omni_through_poses.xml")
 
     if not holonomic:
         mppi = params["controller_server"]["ros__parameters"]["FollowPathMPPI"]

@@ -55,8 +55,20 @@ def main(args=None) -> int:
         os.makedirs(pkg_maps, exist_ok=True)
         for ext in (".pgm", ".yaml"):
             src = name + ext
-            if os.path.isfile(src):
-                shutil.copy2(src, os.path.join(pkg_maps, "arena" + ext))
+            if not os.path.isfile(src):
+                continue
+            dst = os.path.join(pkg_maps, "arena" + ext)
+            if ext == ".yaml":
+                # The copied files are renamed arena.*; the yaml must point at
+                # arena.pgm, not at the original -o name.
+                with open(src) as fh:
+                    lines = fh.read().splitlines()
+                lines = [("image: arena.pgm" if ln.strip().startswith("image:") else ln)
+                         for ln in lines]
+                with open(dst, "w") as fh:
+                    fh.write("\n".join(lines) + "\n")
+            else:
+                shutil.copy2(src, dst)
         print("installed as maps/arena.{pgm,yaml}: navigation.launch.py uses it by default")
     return 0
 

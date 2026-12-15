@@ -45,7 +45,7 @@ Visualization Manager:
         Reliability Policy: Best Effort
         Value: /scan
       Color: 255, 60, 60
-      Size (m): 0.03
+      Size (m): 0.05
       Style: Points
       Decay Time: 0
       Color Transformer: FlatColor
@@ -54,7 +54,7 @@ Visualization Manager:
       Value: true
     - Class: rviz_default_plugins/PointCloud2
       Name: Livox cloud
-      Enabled: true
+      Enabled: false
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -72,7 +72,7 @@ Visualization Manager:
   Global Options:
     Background Color: 42, 42, 46
     Fixed Frame: map
-    Frame Rate: 30
+    Frame Rate: 20
   Name: root
   Tools:
     - Class: rviz_default_plugins/MoveCamera
@@ -84,8 +84,8 @@ Visualization Manager:
       Class: rviz_default_plugins/Orbit
       Name: Current View
       Target Frame: base_footprint
-      Distance: 14
-      Pitch: 0.95
+      Distance: 12
+      Pitch: 1.05
       Yaw: 3.14
     Saved: ~
 Window Geometry:

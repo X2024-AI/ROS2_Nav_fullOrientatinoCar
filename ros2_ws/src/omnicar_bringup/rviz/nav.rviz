@@ -3,6 +3,8 @@ Panels:
     Name: Displays
   - Class: rviz_common/Views
     Name: Views
+  - Class: nav2_rviz_plugins/Navigation 2
+    Name: Navigation 2
 Visualization Manager:
   Class: ""
   Displays:
@@ -71,7 +73,7 @@ Visualization Manager:
         Reliability Policy: Best Effort
         Value: /scan
       Color: 255, 60, 60
-      Size (m): 0.03
+      Size (m): 0.05
       Style: Points
       Decay Time: 0
       Color Transformer: FlatColor
@@ -169,7 +171,7 @@ Visualization Manager:
   Global Options:
     Background Color: 42, 42, 46
     Fixed Frame: map
-    Frame Rate: 30
+    Frame Rate: 20
   Name: root
   Tools:
     - Class: rviz_default_plugins/MoveCamera
@@ -185,13 +187,7 @@ Visualization Manager:
       X std dev: 0.2
       Y std dev: 0.2
       Theta std dev: 0.1
-    - Class: rviz_default_plugins/SetGoal
-      Topic:
-        Depth: 10
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
-        Value: /goal_pose
+    - Class: nav2_rviz_plugins/GoalTool
   Value: true
   Views:
     Current:

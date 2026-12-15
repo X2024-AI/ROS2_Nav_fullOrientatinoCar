@@ -62,6 +62,41 @@ inputs: `--slip-yaw 0.7` (wheels under-report yaw), `--gyro-bias-dps 0.3`, `--no
 `scripts/launch_check.py` shows how to drive the car programmatically (publish on
 `/cmd_vel_teleop`) and how to wait for topics.
 
+## Reset the map / restart the mapping stack
+
+The SLAM map lives only in slam_toolbox's RAM. To start a new map run (and
+reset odometry to 0), save the old map if you want it and restart the mapping
+stack:
+
+```bash
+source /tmp/omnicar_env.sh                                  # ROS env on this NUC
+ros2 run omnicar_bringup save_map -o ~/qx_ws/maps/my_map    # optional: keep old map
+pkill -INT -f "ros2 launch omnicar_bringup mapping.launch.py"
+sleep 5
+setsid ros2 launch omnicar_bringup mapping.launch.py \
+  use_serial:=true use_lidar:=true port:=/dev/ttyACM0 imu_topic:=/livox/imu \
+  teleop:=false rviz:=false holonomic:=true > /tmp/slam_mapping.log 2>&1 &
+```
+
+Or do all of it with the helper script:
+
+```bash
+bash scripts/reset_mapping.sh              # reset only
+SAVE_MAP=1 bash scripts/reset_mapping.sh   # save map_<timestamp>.{pgm,yaml} first
+```
+
+Notes:
+* Restarting the whole mapping launch resets `base_controller`'s odom to 0 and
+  gives slam_toolbox an empty map (odom reset matters: otherwise the new map
+  starts with old odometry drift).
+* The keyboard teleop process and the RViz windows are separate; they survive
+  the restart. The new twist_mux re-subscribes to `/cmd_vel_teleop` within a
+  second. If teleop stops responding, Ctrl-C it and rerun the teleop command.
+* Verify the fresh state with `ros2 topic echo /odom --once` (0, 0) and
+  `ros2 topic echo /map_metadata --once` (small map).
+* Saving a map at the end: `ros2 run omnicar_bringup save_map -o ~/qx_ws/maps/arena`
+  (add `--install` to also copy it to the package's `maps/arena.*`).
+
 ## Notes for your own node
 
 * Subscribe to `/scan` with `rclpy.qos.qos_profile_sensor_data` — a reliable subscription
