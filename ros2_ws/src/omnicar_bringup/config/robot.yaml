@@ -7,18 +7,18 @@
 
 omnicar:
   # ---- wheels (M3508 + C620, X configuration) ----
-  wheel_radius: 0.050              # MEASURE: wheel radius [m]
+  wheel_radius: 0.075              # measured 2026-12-14: radius ~7.5 cm
   wheel_width: 0.040
   # [x, y, rolling_direction_deg] of each wheel's contact point in the body
   # frame (x forward, y left). The angle is the direction in which a POSITIVE
   # physical wheel speed rolls. Defaults = X configuration relative to the
   # firmware's own "forward":
   #   wheel 1 front-left, 2 front-right, 3 rear-right, 4 rear-left.
-  wheel_poses:
-    - [0.200, 0.180, -45.0]        # MEASURE: half length / half width
-    - [0.200, -0.180, -135.0]
-    - [-0.200, -0.180, 135.0]
-    - [-0.200, 0.180, 45.0]
+  wheel_poses:                      # measured 2026-12-14: a = b = 0.25 m
+    - [0.250, 0.250, -45.0]
+    - [0.250, -0.250, -135.0]
+    - [-0.250, -0.250, 135.0]
+    - [-0.250, 0.250, 45.0]
   # Flip a wheel to -1 if that motor turns the wrong way (calibration step 3).
   wheel_signs: [1.0, 1.0, 1.0, 1.0]
   wheel_names: [wheel_1_joint, wheel_2_joint, wheel_3_joint, wheel_4_joint]
@@ -37,18 +37,19 @@ omnicar:
   min_wheel_speed: 0.3             # rad/s: below this a wheel would only stall
   # Slew-rate limits on the commanded twist, always active in base_controller
   # (nav2's velocity_smoother has its own limits in nav2_params.yaml).
-  max_accel_xy: 2.5                # m/s^2
+  max_accel_xy: 3.0                # m/s^2 (Stage 1, synced with velocity_smoother)
   max_decel_xy: 3.0
-  max_accel_wz: 3.2                # rad/s^2
+  max_accel_wz: 4.0                # rad/s^2 (Stage 1, synced with velocity_smoother)
   max_decel_wz: 4.0
 
   # ---- Livox Mid-360 ----
   lidar_frame: livox_frame
-  # MEASURE: position of the lidar origin in base_link (x fwd, y left, z up).
+  # measured 2026-12-14: lidar is centred over the wheel rectangle, height ~0.45 m.
   # Livox convention: x forward (arrow on the top cover), y left, z up.
+  # lidar_yaw is verified by the scan-vs-odometry direction test.
   lidar_x: 0.0
   lidar_y: 0.0
-  lidar_z: 0.220
+  lidar_z: 0.450
   lidar_roll: 0.0
   lidar_pitch: 0.0
   lidar_yaw: 0.0
@@ -60,4 +61,4 @@ omnicar:
   scan_range_max: 20.0
 
   # ---- Nav2 costmap footprint (polygon that contains the whole robot) ----
-  footprint: "[[0.21, 0.19], [0.21, -0.19], [-0.21, -0.19], [-0.21, 0.19]]"   # MEASURE
+  footprint: "[[0.34, 0.34], [0.34, -0.34], [-0.34, -0.34], [-0.34, 0.34]]"   # approx from a=b=0.25, R=0.075

@@ -46,12 +46,15 @@
  * away to 30000 counts, and the derivative acts on the measurement so a
  * target step from the host does not kick the current. Both can be changed
  * here without touching pid.c.
+ * NOTE: 600 was too low: at a 0.1 m/s target (173 rotor rpm) the peak output
+ * was ~1084 counts, below the wheels' breakaway friction on the floor, so the
+ * car would not start. 1200 clears breakaway with moderate overshoot.
  */
 #define BOARD_SPEED_KP                2.8f
 #define BOARD_SPEED_KI                1.0f
 #define BOARD_SPEED_KD                2.0f
 #define BOARD_SPEED_OUT_MAX           2000.0f
-#define BOARD_SPEED_INTEG_MAX         600.0f
+#define BOARD_SPEED_INTEG_MAX         1200.0f
 
 /* ---------------- battery ---------------- */
 /* ADC full scale -> battery volts: PF10 divider 200k / 22k, 12 bit, 3.3 V. */
