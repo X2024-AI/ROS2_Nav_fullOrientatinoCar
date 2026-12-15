@@ -17,7 +17,7 @@
 | connection | from | to | notes |
 |------------|------|----|-------|
 | Base controller | NUC USB-A | board micro-USB socket (PA11 = DM, PA12 = DP) | plain USB data cable. The socket is the STM32's USB OTG FS peripheral — it is **not** a UART bridge; the virtual COM port only exists with this firmware. The board may also be powered from this socket (STM32 only, not the motors) for bench tests. |
-| Lidar | NUC Ethernet (RJ45) | Mid-360 | host `192.168.1.50/24`, lidar `192.168.1.100` (change to the IP on the lidar's label in `config/livox/MID360_config.json`). Gigabit recommended. |
+| Lidar | NUC Ethernet (RJ45) | Mid-360 | host `192.168.1.50/24`, lidar `192.168.1.173` on the reference car (use the IP on your lidar's label in `config/livox/MID360_config.json`). Gigabit recommended. |
 | Motors | board CAN1 | C620 ESCs | CAN H / L, ids 1 … 4 = wheel 1 … 4 |
 | Power | battery XT30/XT60 | board XT30 + ESCs | common ground is established through the board/ESC harness |
 
@@ -65,10 +65,12 @@ kill switch is still the better e-stop.
 The 3D cloud is projected to one 2D scan (`pointcloud_to_laserscan`, slab
 `scan_min_height … scan_max_height` above the floor, from `config/robot.yaml`). With the lidar
 mounted upright at height *h*, its lower field of view ends 7° below horizontal, so the floor
-is reached at distance `h / tan 7°` (0.22 m → 1.8 m). Obstacles lower than the lidar plane
-are therefore seen only once they are close or tall enough; low thresholds, cables or ramps
-farther away are invisible. Mount the lidar low (0.20–0.35 m) and keep the slab's lower bound
-above the floor (`scan_min_height: 0.10`). `scan_range_min: 0.30` hides the car's own chassis.
+is reached at distance `h / tan 7°`, and the 0.10 m lower edge of the slab at
+`(h - 0.10) / tan 7°`. On the reference car *h* = 0.45 m (`lidar_z`), i.e. the floor only
+beyond ~3.7 m and 0.10 m-high features beyond ~2.9 m — low thresholds, cables or ramps
+farther away are invisible. Mounting the lidar lower shrinks that blind zone (0.22 m → floor
+at 1.8 m). `scan_max_height: 0.60` and `scan_range_min: 0.30` exclude the ceiling and the
+car's own chassis.
 
 Livox frame convention: x forward (arrow on the top cover), y left, z up. Set
 `lidar_yaw` in `robot.yaml` so that the arrow points to the car's front, and check in RViz that

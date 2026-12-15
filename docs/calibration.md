@@ -1,7 +1,9 @@
 # Calibration
 
-All numbers live in `ros2_ws/src/omnicar_bringup/config/robot.yaml`. Values marked `MEASURE`
-in that file are placeholders. Changes take effect at the next launch (no rebuild with
+All numbers live in `ros2_ws/src/omnicar_bringup/config/robot.yaml`. The values shipped in
+this repository are the measurements from the reference car (2026-12-14): wheel radius
+0.075 m, wheel rectangle 0.25 × 0.25 m, lidar 0.45 m above the floor, footprint 0.34 m.
+Re-measure for your own chassis — changes take effect at the next launch (no rebuild with
 `--symlink-install`).
 
 ## 1. Wheel radius (`wheel_radius`)
@@ -60,21 +62,23 @@ to the firmware's forward direction).
 ## 7. Speed loops (firmware, `Core/Inc/board_config.h`)
 
 Only if the motors behave badly (hum, oscillate, slow at low speed, one wheel lags):
-`BOARD_SPEED_KP / KI / KD`, `BOARD_SPEED_INTEG_MAX`. Test with the wheels off the ground and
+`BOARD_SPEED_KP / KI / KD`, `BOARD_SPEED_INTEG_MAX`. The reference car uses
+`BOARD_SPEED_INTEG_MAX = 1200` — the earlier value 600 left 0.1 m/s targets (173 rotor rpm)
+below breakaway friction and the car would not start. Test with the wheels off the ground and
 `ros2 topic echo /wheel_feedback` versus `/wheel_commands`: the measured speed should reach the
 command within ~0.1 s without overshoot. Reflash after changes.
 
 ## 8. Navigation tuning (`config/nav2_params.yaml`)
 
-| what | where | start value | when to change |
-|------|-------|-------------|----------------|
-| max speed | `FollowPathMPPI.vx_max / vy_max / wz_max`, `velocity_smoother.max_velocity` | 0.8 / 0.5 / 1.5 | raise only after clean runs at 0.4 / – / 0.8 |
-| acceleration | `velocity_smoother.max_accel`, base `max_accel_xy` in robot.yaml | 2.5 m/s² | wheels slip → lower |
-| obstacle distance | `inflation_radius` (costmaps), `ObstaclesCritic.repulsion_weight` | 0.6 m, 1.5 | drives too close / too far from walls |
+| what | where | shipped value | when to change |
+|------|-------|---------------|----------------|
+| max speed | `FollowPathMPPI.vx_max / vy_max / wz_max`, `velocity_smoother.max_velocity` | 0.6 / 0.4 / 1.0 | raise towards 0.8 / 0.5 / 1.2 only after clean runs |
+| acceleration | `velocity_smoother.max_accel`, base `max_accel_xy` in robot.yaml | 3.0 / 2.5 / 4.0, 3.0 m/s² | wheels slip → lower |
+| obstacle distance | `inflation_radius` (costmaps), `ObstaclesCritic.repulsion_weight` | 0.5 m, 1.5 | drives too close / too far from walls |
 | path following | `PathAlignCritic.cost_weight`, `PathFollowCritic.cost_weight` | 10, 5 | cuts corners: align up; zigzags: align down |
 | strafing | `PreferForwardCritic.cost_weight`, `PathAngleCritic.forward_preference` | 1.0, false | car crab-walks too much: prefer-forward up |
 | goal tolerance | `general_goal_checker` / `precise_goal_checker` | 0.10 / 0.03 m | mission needs |
-| AMCL | `update_min_d/a`, `max_particles`, `laser_likelihood_max_dist` | 0.1, 3000, 2.0 | pose jumps, long convergence |
+| AMCL | `update_min_d/a`, `max_particles`, `laser_likelihood_max_dist` | 0.0 / 0.0, 3000, 2.0 | 0.0 updates the filter on every scan, also while stationary; pose jumps, long convergence |
 
 Validate parameter names after editing:
 `python3 scripts/check_nav2_params.py ros2_ws/src/omnicar_bringup/config/nav2_params.yaml`.

@@ -124,14 +124,20 @@ ros2 launch omnicar_bringup navigation.launch.py         # map: maps/arena.yaml 
 
 1. Set the initial pose ("2D Pose Estimate" in RViz, or
    `ros2 run omnicar_bringup seed_amcl X Y YAW_DEG`).
-2. Send a goal 1–2 m away ("2D Goal Pose", or `ros2 run omnicar_bringup goto X Y YAW_DEG`).
-3. Watch `/plan`, `/local_plan`, the costmaps, the AMCL particles (yellow).
-4. Waypoints: edit `config/waypoints.yaml` (`patrol --record` appends the current pose) and run
-   `ros2 run omnicar_bringup patrol --loops 2`.
+2. Send a goal 1–2 m away (the "Nav2 Goal" tool, or `ros2 run omnicar_bringup goto X Y YAW_DEG`).
+3. Watch `/plan`, `/local_plan`, the costmaps, the AMCL particles (orange) and the "Navigation 2" panel.
+4. Waypoints: in the RViz "Navigation 2" panel click "Waypoint / Nav Through Poses Mode", pick
+   points with "Nav2 Goal", then "Start Waypoint Following" (or "Start Nav Through Poses").
+   From the CLI: edit `config/waypoints.yaml` (`patrol --record` appends the current pose) and
+   run `ros2 run omnicar_bringup patrol --loops 2`.
 
-For the **first autonomous runs** limit the speed in `config/nav2_params.yaml`:
-`FollowPathMPPI.vx_max: 0.4`, `wz_max: 0.8`, `velocity_smoother.max_velocity: [0.5, 0.3, 1.0]`,
-and keep a hand on the e-stop (or the transmitter: s2 down). Raise the limits step by step.
+The shipped `nav2_params.yaml` is the conservative stage-1 setting
+(`FollowPathMPPI.vx_max: 0.6`, `vy_max: 0.4`, `wz_max: 1.0`,
+`velocity_smoother.max_velocity: [0.6, 0.4, 1.0]`, `inflation_radius: 0.5` m). For the very
+first autonomous runs lower the speed further (e.g. `vx_max: 0.4`, `wz_max: 0.8`) and keep a
+hand on the e-stop. Raise the limits step by step. If the AMCL pose arrow sits on a wrong
+heading (scan points not on the walls), re-seed with "2D Pose Estimate" / `seed_amcl`;
+`update_min_d/a: 0.0` makes AMCL refresh on every scan.
 
 Controller fallback: `navigation.launch.py bt:=nav_bt_omni_dwb.xml` (DWB instead of MPPI), and
 tight goal tolerance for single goals: `goto X Y YAW --precise` (3 cm).

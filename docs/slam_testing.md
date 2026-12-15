@@ -35,9 +35,9 @@ ros2 run omnicar_bringup save_map --install              # -> maps/arena.{pgm,ya
 
 Do this first — it decides whether SLAM works at all:
 
-* **Wheel radius** (`docs/calibration.md` § 1, 2 minutes). Odometry with the placeholder
-  `0.05 m` is wrong by the ratio of real to assumed radius; the scan matcher then fights the
-  odometry on every update.
+* **Wheel radius** (`docs/calibration.md` § 1, 2 minutes). `robot.yaml` ships the value
+  measured on the reference car (`0.075 m`); your wheels may differ. A wrong radius scales
+  odometry and the scan matcher fights it on every update.
 * **Lidar offset** (`lidar_x/y/z`, `lidar_yaw` in `config/robot.yaml`): push the car around
   by hand in front of a wall with the RViz fixed frame on `odom`; the wall in `/scan` must
   stay put while the car turns.

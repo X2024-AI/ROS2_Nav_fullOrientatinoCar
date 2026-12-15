@@ -1,7 +1,9 @@
-# SchoolRobotCompePrac2 — Nav2 + SLAM on the real 4-omni-wheel car
+# ROS 2 Nav2 + SLAM on the real 4-omni-wheel car
 
-Deploys the Nav2 / slam_toolbox stack developed in `WarehouseRunner` (TIAGo simulation)
-onto the real wheel robot: RoboMaster Type-C board with 4 × M3508, Livox Mid-360, Intel NUC.
+[![ci](https://github.com/X2024-AI/ROS2_Nav_fullOrientatinoCar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/X2024-AI/ROS2_Nav_fullOrientatinoCar/actions/workflows/ci.yml)
+
+Deploys the Nav2 / slam_toolbox stack developed for the `WarehouseRunner` (TIAGo simulation)
+onto a real 4-omni-wheel robot: RoboMaster Type-C board with 4 × M3508, Livox Mid-360, Intel NUC.
 The project contains both halves that were missing for a real robot: a **base-controller
 firmware with a USB link** and the **ROS 2 packages** that drive, localize and navigate it.
 
@@ -25,9 +27,9 @@ the SLAM/Nav2 stack needs (where the lidar sits) is a static transform.
             └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Status
+## Verification status
 
-Verified on the development machine, **not yet on the car**:
+**Hardware-less checks** (reproduced by `bash scripts/build.sh --full` on Ubuntu 22.04 + ROS 2 Humble with the packages from `scripts/setup_nuc.sh`; the ARM firmware step is skipped if no `gcc-arm-none-eabi` is installed):
 
 | check | result |
 |-------|--------|
@@ -39,8 +41,21 @@ Verified on the development machine, **not yet on the car**:
 | fake MCU over a pty → real `serial_bridge` + `base_controller`: 100 Hz link, odometry = simulator truth, strafe, turn with gyro fusion, cmd_vel timeout, e-stop + release, TF chain, battery, link loss | all pass |
 | simulated room + lidar → real launch files: SLAM builds a map, `save_map`, all Nav2 nodes active, AMCL seeded, **Nav2 goal reached** (true pose 4 cm from the goal, AMCL within 9 cm) | 58/58 |
 
-What cannot be verified without the hardware — motor tuning, wheel slip, real lidar noise,
-wiring, network — is the ordered checklist in **[`docs/bringup.md`](docs/bringup.md)**.
+**Verified on the reference car** (RoboMaster Type-C + 4 × M3508/C620 + Mid-360 + Intel NUC,
+2026-12-14/15):
+
+| check | result |
+|-------|--------|
+| USB CDC link board ↔ NUC: 100 Hz STATUS, 0 CRC errors, telemetry/battery OK | pass |
+| wheels-up direction test: forward `+ − − +`, strafe left `− − + +`, rotate CCW `− − − −`; feedback equals `/wheel_commands` | pass |
+| measured geometry (wheel radius 0.075 m, wheel rectangle 0.25 × 0.25 m, lidar 0.45 m): 0.25 m command → 0.250 m odometry, 0.248 m scan-matched | pass |
+| low-speed torque fix (`BOARD_SPEED_INTEG_MAX` 600 → 1200): ±0.94 rad/s wheel tracking at 0.1 m/s | pass |
+| slam_toolbox mapping on the real Mid-360 `/scan`: room map built and saved (`maps/arena.{pgm,yaml}`) | pass |
+| AMCL + Nav2 MPPI (Omni): goal sent from RViz reached (`Goal succeeded`), AMCL scan match ≈ 0.85 | pass |
+| waypoint patrol tooling (RViz Navigation 2 waypoint mode, custom through-poses BT, `patrol` CLI) | wired and available |
+
+What still depends on your own hardware — lidar placement, motor/speed-loop tuning, network
+setup, wheel measurements — is the ordered checklist in **[`docs/bringup.md`](docs/bringup.md)**.
 
 ## Layout
 
@@ -53,7 +68,7 @@ firmware/omnicar_f4/        Keil project (fullOrientationCar firmware + USB host
 ros2_ws/src/
   omnicar_base/             serial_bridge · base_controller (original omni mixer, odometry, e-stop) · fake_mcu · odom_check (+ tests)
   omnicar_bringup/          launch files · config (robot, Nav2, SLAM, scan slab, twist_mux, Livox) · BT XMLs · RViz
-                            · tools: goto, patrol, seed_amcl, particle_relay, save_map
+                            · maps/arena.{pgm,yaml} (reference map) · tools: goto, patrol, seed_amcl, particle_relay, save_map
 ```
 
 Documentation: [protocol](docs/protocol.md) · [hardware](docs/hardware.md) ·
@@ -71,7 +86,7 @@ bash scripts/build.sh --full        # build + unit tests + parameter check + e2e
 Try the stack by hand with the simulator:
 
 ```bash
-source ~/data/Codes/Ros2/omnicar_ws/install/setup.bash     # (workspace printed by build.sh)
+source <workspace>/install/setup.bash              # workspace path printed by build.sh
 ros2 run omnicar_base fake_mcu --fake-scan        # prints FAKE_MCU_PORT=/dev/pts/N  (car + simulated lidar)
 ros2 launch omnicar_bringup mapping.launch.py use_lidar:=false port:=/dev/pts/N teleop:=false rviz:=true
 ```
@@ -89,16 +104,49 @@ ros2 launch omnicar_bringup mapping.launch.py use_lidar:=false port:=/dev/pts/N 
 ros2 launch omnicar_bringup teleop.launch.py                   # keyboard: i/, j/l, shift+U/O/J/L
 ros2 launch omnicar_bringup mapping.launch.py                   # build a map
 ros2 run omnicar_bringup save_map --install                     # -> maps/arena.{pgm,yaml}
-ros2 launch omnicar_bringup navigation.launch.py                # localize + navigate
+ros2 launch omnicar_bringup navigation.launch.py                # localize on maps/arena.yaml + navigate
 ros2 run omnicar_bringup goto 1.0 -2.0 90                       # one goal (x m, y m, yaw deg)
 ros2 service call /base_controller/estop std_srvs/srv/SetBool "{data: true}"     # e-stop (latched)
 ```
+
+On the reference car the onboard BMI088 was not detected (`imu_ok=0` in `/diagnostics`); add
+`imu_topic:=/livox/imu` to the launch commands there to fuse the Mid-360 gyro for yaw. (The
+default `/imu/data` comes from the firmware BMI088.)
+
+## Reproducing on another car
+
+Reference stack (tested): Ubuntu 22.04, ROS 2 Humble, Nav2 1.1.20, slam_toolbox 2.6.10,
+twist_mux 4.3, teleop_twist_keyboard 2.4.1, Livox ROS Driver 2 v1.2.4 + Livox-SDK2,
+Python 3.10; firmware: Keil MDK-ARM 5 (ARMCLANG 6) target `pid_control`, or GCC
+arm-none-eabi 10.3 for the check build.
+
+1. **Hardware**: parts and wiring — [`docs/hardware.md`](docs/hardware.md). The geometry
+   shipped in `config/robot.yaml` is what was measured on the reference car (wheel radius
+   0.075 m, wheel rectangle 0.25 × 0.25 m, lidar 0.45 m above the floor, centred, arrow
+   forward, footprint 0.34 m). Re-measure your chassis with
+   [`docs/calibration.md`](docs/calibration.md).
+2. **Firmware**: open the Keil project and flash — [`firmware/omnicar_f4/README.md`](firmware/omnicar_f4/README.md).
+3. **NUC**: `bash scripts/setup_nuc.sh --net-iface <iface>` installs the ROS packages, Livox
+   driver/SDK, udev rule and `192.168.1.50/24` host address — [`docs/nuc_setup.md`](docs/nuc_setup.md).
+   Put your lidar's IP in `config/livox/MID360_config.json` (reference lidar: `192.168.1.173`).
+4. **Build & hardware-less tests**: `bash scripts/build.sh --full` (unit tests, protocol
+   golden vectors, 279 Nav2 parameter names, fake-MCU end-to-end, simulated mapping →
+   localization → Nav2 goal).
+5. **Bring-up**: follow [`docs/bringup.md`](docs/bringup.md) on the car: host mode, wheel signs,
+   odometry, e-stop/link-loss, calibration, lidar, mapping, navigation.
+6. **Map**: the reference map from our car is included as
+   `ros2_ws/src/omnicar_bringup/maps/arena.{pgm,yaml}` (`navigation.launch.py` loads it by
+   default); build your own with `mapping.launch.py` + `save_map --install`.
+
+The CI workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the GCC firmware
+protocol test, the Python unit tests and a YAML syntax check on every push.
 
 ## Configuration
 
 | file | content |
 |------|---------|
-| `ros2_ws/src/omnicar_bringup/config/robot.yaml` | **single source of truth** for geometry (wheel radius/positions/signs), limits, lidar pose, scan slab, Nav2 footprint. Everything marked `MEASURE` is a placeholder until measured. |
+| `ros2_ws/src/omnicar_bringup/config/robot.yaml` | **single source of truth** for geometry (wheel radius/positions/signs), limits, lidar pose, scan slab, Nav2 footprint. Shipped values are measured on the reference car — re-measure yours (`docs/calibration.md`). |
+| `ros2_ws/src/omnicar_bringup/maps/arena.{pgm,yaml}` | reference occupancy grid from the car (405 × 328 @ 0.05 m); default map of `navigation.launch.py`. |
 | `config/nav2_params.yaml` | Nav2 for Humble: AMCL omni motion model, MPPI in `Omni` motion model, DWB fallback, costmaps on `/scan`, velocity smoother with y. Validated by `scripts/check_nav2_params.py`. |
 | `config/slam_params.yaml` | slam_toolbox (online async). |
 | `config/pointcloud_to_laserscan.yaml`, `config/livox/MID360_config.json` | Mid-360 → `/scan`, lidar/host IPs. |
@@ -144,17 +192,20 @@ Found and fixed during the port (all of them are "loads fine but does nothing" p
 Not ported: Stanley / PID-pure-pursuit plugins and the docking behaviour tree (sim-only,
 differential-drive specific), Gazebo anything.
 
-## Next step: SLAM
+## SLAM & navigation testing
 
 Everything SLAM needs is provided by `robot.launch.py`; `docs/slam_testing.md` lists the
-prerequisites (calibrated wheel radius, lidar IP) and how to run your own SLAM test code on
-the car **and** on the development machine with the simulated lidar.
+prerequisites (calibrated geometry, lidar IP) and how to test SLAM on the car or with the
+simulated lidar. `docs/bringup.md` has the on-car mapping → save → localization → navigation
+checklist; a map built on the reference car is included in `maps/arena.{pgm,yaml}`.
 
 ## Notes
 
-* The project folder may live on NTFS (as here). Colcon cannot build there, so `scripts/build.sh`
+* The project folder may live on NTFS. Colcon cannot build there, so `scripts/build.sh`
   symlinks the packages into `~/data/Codes/Ros2/omnicar_ws` (override with `OMNICAR_WS`). On the
   NUC the folder is on Linux and `ros2_ws` is built in place. If you keep the project in git on
   NTFS use `git config core.fileMode false`.
-* Licences: own code Apache-2.0 like WarehouseRunner; ST USB device library BSD-3-Clause;
-  `nav2_navigation.launch.py` derived from nav2_bringup (Apache-2.0).
+* Licences: own code Apache-2.0 (see `LICENSE`); third-party components keep their own
+  licences — see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) (STM32 CMSIS Apache-2.0,
+  STM32F4 HAL BSD-3-Clause / ST terms, ST USB device library under ST's Ultimate Liberty
+  licence, Nav2-derived launch/BT structure Apache-2.0).

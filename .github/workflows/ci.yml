@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Firmware protocol golden vectors (host gcc)
+        run: make -C firmware/omnicar_f4/tests/host run
+
+      - name: Python unit tests (protocol, kinematics, odometry, yaw fusion)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pytest python3-numpy python3-yaml
+          cd ros2_ws/src/omnicar_base
+          PYTHONPATH=. python3 -m pytest -p no:cacheprovider test
+
+      - name: YAML syntax check (bringup configs)
+        run: |
+          python3 - <<'PY'
+          import glob, yaml
+          files = sorted(glob.glob("ros2_ws/src/omnicar_bringup/config/**/*.yaml", recursive=True))
+          for f in files:
+              with open(f) as fh:
+                  yaml.safe_load(fh)
+          print("YAML OK:", len(files), "files")
+          PY

@@ -59,7 +59,7 @@ It is idempotent and does:
 
 Edit `ros2_ws/src/omnicar_bringup/config/livox/MID360_config.json`: set `"ip"` under
 `lidar_configs` to the address printed on the lidar's label (Mid-360 default
-`192.168.1.1xx`), keep the host at `192.168.1.50`. Then `colcon build --symlink-install`
+`192.168.1.1xx`; reference car: `192.168.1.173`), keep the host at `192.168.1.50`. Then `colcon build --symlink-install`
 once more (config files are installed by copy/symlink).
 
 ## 4. Checks
@@ -70,7 +70,7 @@ ls -l /dev/omnicar                     # -> /dev/ttyACM?  (board connected, powe
 ls /usr/local/lib | grep livox          # liblivox_sdk_shared.so or liblivox_lidar_sdk_shared.so
 ros2 pkg prefix livox_ros_driver2       # /home/<user>/omnicar_deps/ws_livox/install/livox_ros_driver2
 ros2 pkg executables omnicar_base       # base_controller, fake_mcu, odom_check, serial_bridge
-ping -c 3 192.168.1.100                 # the lidar
+ping -c 3 192.168.1.173                 # the lidar (your lidar's IP)
 ros2 topic hz /livox/lidar              # after launching robot.launch.py: ~10 Hz
 ```
 
