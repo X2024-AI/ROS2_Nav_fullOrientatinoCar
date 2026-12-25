@@ -22,7 +22,8 @@ Arguments
     teleop:=true|false     keyboard teleop alongside Nav2 (teleop has priority)
     rviz:=true|false       RViz with the navigation config
     autostart:=true|false  bring the Nav2 lifecycle nodes up automatically
-    use_serial, use_lidar, port, imu_topic, robot_yaml, holonomic   forwarded
+    imu_topic:=auto        Mid-360 gyro with lidar, MCU gyro without lidar
+    use_serial, use_lidar, port, robot_yaml, holonomic   forwarded
 """
 
 import os
@@ -86,6 +87,9 @@ def _launch_setup(context, *args, **kwargs):
     # mux_output is not a declared argument here (it is set explicitly below).
     cfg = {k: LaunchConfiguration(k).perform(context) for k in ROBOT_LAUNCH_ARGS if k != "mux_output"}
     holonomic = cfg["holonomic"].lower() in ("true", "1", "yes")
+    if cfg["imu_topic"] == "auto":
+        lidar_on = cfg["use_lidar"].lower() in ("true", "1", "yes")
+        cfg["imu_topic"] = "/livox/imu" if lidar_on else "/imu/data"
     use_slam = LaunchConfiguration("slam").perform(context).lower() in ("true", "1", "yes")
     teleop_on = LaunchConfiguration("teleop").perform(context).lower() in ("true", "1", "yes")
     rviz_on = LaunchConfiguration("rviz").perform(context).lower() in ("true", "1", "yes")
@@ -141,7 +145,7 @@ def generate_launch_description():
 
     forwarded = [DeclareLaunchArgument(name, default_value=default, description="forwarded to robot.launch.py")
                  for name, default in (("use_serial", "true"), ("use_lidar", "true"), ("port", "/dev/omnicar"),
-                                       ("imu_topic", "/imu/data"),
+                                       ("imu_topic", "auto"),
                                        ("robot_yaml", os.path.join(bringup, "config", "robot.yaml")),
                                        ("holonomic", "true"))]
 

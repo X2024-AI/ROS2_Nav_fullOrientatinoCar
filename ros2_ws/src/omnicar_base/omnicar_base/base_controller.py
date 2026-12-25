@@ -69,7 +69,7 @@ class BaseController(Node):
         self.declare_parameter("use_imu", True)
         self.declare_parameter("imu_topic", "/imu/data")
         self.declare_parameter("imu_z_sign", 1.0)
-        self.declare_parameter("imu_timeout", 0.5)
+        self.declare_parameter("imu_timeout", 0.1)
         self.declare_parameter("gyro_bias_samples", 200)
         self.declare_parameter("yaw_correction_gain", 0.02)
         self.declare_parameter("odom_frame_id", "odom")
@@ -139,11 +139,11 @@ class BaseController(Node):
         self._x = 0.0
         self._y = 0.0
         self._yaw = 0.0
-        self._yaw_wheel = 0.0            # yaw from the wheels only (unwrapped)
+        self._yaw_wheel = 0.0            # wheel reference, rebased on IMU loss
         self._last_stamp = None
         self._imu_rate = 0.0
         self._imu_time = None
-        self._imu_fresh = False
+        self._using_gyro = False
         self._last_twist = (0.0, 0.0, 0.0)
         self._last_dt = 0.0
         self._ramp_twist = (0.0, 0.0, 0.0)       # acceleration-limited command
@@ -166,9 +166,10 @@ class BaseController(Node):
         self._cmd_time = self.get_clock().now()
 
     def _on_imu(self, msg: Imu) -> None:
+        if not math.isfinite(msg.angular_velocity.z):
+            return
         self._imu_rate = float(msg.angular_velocity.z)
         self._imu_time = self.get_clock().now()
-        self._imu_fresh = True
 
     def _on_estop(self, request: SetBool.Request, response: SetBool.Response) -> SetBool.Response:
         self._estop = bool(request.data)
@@ -238,17 +239,26 @@ class BaseController(Node):
         vx, vy, wz_wheel = self.kin.wheels_to_body(wheels)
 
         if 0.0 < dt < 0.5:
-            self._yaw_wheel = self._yaw_wheel + wz_wheel * dt
-            imu_fresh = (self.use_imu and self._imu_fresh and self._imu_time is not None
+            yaw_prev = self._yaw
+            imu_fresh = (self.use_imu and self._imu_time is not None
                          and (self.get_clock().now() - self._imu_time).nanoseconds * 1e-9 < self.imu_timeout)
             if imu_fresh:
-                yaw_prev = self._yaw
-                self._yaw = self.fusion.update(self._imu_rate, self._yaw_wheel, dt)
-                wz_used = wrap_angle(self._yaw - yaw_prev) / dt
+                stationary = max(abs(w) for w in wheels) < 0.1
+                self._yaw_wheel += wz_wheel * dt
+                self._yaw = self.fusion.update(self._imu_rate, self._yaw_wheel, dt,
+                                               stationary=stationary)
             else:
-                self._yaw = self._yaw_wheel
-                wz_used = wz_wheel
-            self._x, self._y, _ = integrate_pose(self._x, self._y, self._yaw, vx, vy, wz_used, dt)
+                self._yaw = self.fusion.follow_wheels(yaw_prev, wz_wheel, dt)
+                self._yaw_wheel = self._yaw
+                if self.use_imu:
+                    self.get_logger().warning("No fresh IMU, using wheel yaw", throttle_duration_sec=5.0)
+            using_gyro = imu_fresh and self.fusion.initialized
+            if using_gyro and not self._using_gyro:
+                self.get_logger().info("Gyro yaw active, bias %.5f rad/s" % self.fusion.bias)
+            self._using_gyro = using_gyro
+            wz_used = wrap_angle(self._yaw - yaw_prev) / dt
+            # integrate_pose already rotates through this interval.
+            self._x, self._y, _ = integrate_pose(self._x, self._y, yaw_prev, vx, vy, wz_used, dt)
             self._last_twist = (vx, vy, wz_used)
         elif dt >= 0.5:
             self.get_logger().warning("wheel_feedback gap of %.2f s: odometry continued" % dt,

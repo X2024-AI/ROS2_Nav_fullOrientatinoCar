@@ -154,3 +154,25 @@ def test_fusion_handles_angle_wrap():
     # wheel yaw it was initialised with, i.e. exactly the wheel yaw at the end.
     assert abs(wrap_angle(yaw[-1] - wrap_angle((len(rates) - 1) * 0.01))) < 0.02
     assert abs(wrap_angle(yaw[-1] - 0.8168)) < 0.02      # more than one full turn later
+
+
+def test_gyro_outage_tracks_wheel_increments_without_heading_jump():
+    fusion = YawFusion(correction_gain=0.0, bias_samples=0)
+    fusion.update(0.0, 0.0, 0.01)
+    heading = fusion.update(1.0, 0.3, 0.1)
+    assert heading == pytest.approx(0.1)
+    heading = fusion.follow_wheels(heading, 0.5, 0.1)
+    assert heading == pytest.approx(0.15)
+    assert fusion.update(0.5, heading + 0.05, 0.1) == pytest.approx(0.20)
+
+
+def test_bias_requires_rest_and_stationary_noise_does_not_turn_car():
+    fusion = YawFusion(bias_samples=2)
+    fusion.update(0.7, 0.0, 0.01, stationary=True)
+    fusion.update(0.02, 0.0, 0.01, stationary=False)
+    assert fusion.bias_count == 0
+    for _ in range(3):
+        fusion.update(-0.012, 0.0, 0.01, stationary=True)
+    assert fusion.bias == pytest.approx(-0.012)
+    assert fusion.update(-0.011, 0.0, 0.1, stationary=True) == pytest.approx(0.0)
+    assert fusion.update(0.988, 0.0, 0.1, stationary=True) > 0.09

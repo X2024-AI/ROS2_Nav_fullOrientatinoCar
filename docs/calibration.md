@@ -2,7 +2,7 @@
 
 All numbers live in `ros2_ws/src/omnicar_bringup/config/robot.yaml`. The values shipped in
 this repository are the measurements from the reference car (2026-12-14): wheel radius
-0.075 m, wheel rectangle 0.25 × 0.25 m, lidar 0.45 m above the floor, footprint 0.34 m.
+0.075 m, wheel centre spacing 0.50 × 0.50 m (half-spans 0.25 m), lidar 0.45 m above the floor, footprint 0.34 m.
 Re-measure for your own chassis — changes take effect at the next launch (no rebuild with
 `--symlink-install`).
 
@@ -37,11 +37,13 @@ to the firmware's forward direction).
 
 ## 4. Gyro
 
-* `imu_ok=True` in diagnostics; `ros2 topic echo /imu/data` shows ≈0 rad/s at rest (after the
-  200-sample bias estimate at start → keep the car still for 2 s after launching).
-* One full turn by hand (car lifted or on the floor): `odom_check` prints `dyaw ≈ ±360°`
-  within ~2 %. The Mid-360 IMU can be used instead: `imu_topic:=/livox/imu` (needs the lidar);
-  verify the sign with `imu_z_sign`.
+* With lidar enabled, navigation uses `/livox/imu`. Check the rate with
+  `ros2 topic hz /livox/imu` and keep the car still until `Gyro yaw active` appears.
+  The controller averages 200 stationary updates. The raw rate may include a bias.
+* For the onboard BMI088, check `imu_ok=True` and `/imu/data`. The reference board
+  reported `imu_ok=False`. Select `imu_topic:=/livox/imu` explicitly when mapping.
+* One full turn by hand should give `dyaw ≈ ±360°` in `odom_check` within ~2 %.
+  Verify the sign with `imu_z_sign`.
 
 ## 5. Lidar extrinsic (`lidar_x/y/z`, `lidar_yaw`)
 
@@ -74,7 +76,7 @@ command within ~0.1 s without overshoot. Reflash after changes.
 |------|-------|---------------|----------------|
 | max speed | `FollowPathMPPI.vx_max / vy_max / wz_max`, `velocity_smoother.max_velocity` | 0.6 / 0.4 / 1.0 | raise towards 0.8 / 0.5 / 1.2 only after clean runs |
 | acceleration | `velocity_smoother.max_accel`, base `max_accel_xy` in robot.yaml | 3.0 / 2.5 / 4.0, 3.0 m/s² | wheels slip → lower |
-| obstacle distance | `inflation_radius` (costmaps), `ObstaclesCritic.repulsion_weight` | 0.5 m, 1.5 | drives too close / too far from walls |
+| obstacle distance | `inflation_radius` (costmaps), `ObstaclesCritic.repulsion_weight` | 0.4 m, 1.5 | drives too close / too far from walls |
 | path following | `PathAlignCritic.cost_weight`, `PathFollowCritic.cost_weight` | 10, 5 | cuts corners: align up; zigzags: align down |
 | strafing | `PreferForwardCritic.cost_weight`, `PathAngleCritic.forward_preference` | 1.0, false | car crab-walks too much: prefer-forward up |
 | goal tolerance | `general_goal_checker` / `precise_goal_checker` | 0.10 / 0.03 m | mission needs |

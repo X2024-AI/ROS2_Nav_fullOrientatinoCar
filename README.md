@@ -29,7 +29,28 @@ the SLAM/Nav2 stack needs (where the lidar sits) is a static transform.
 
 ## Verification status
 
-**Hardware-less checks** (reproduced by `bash scripts/build.sh --full` on Ubuntu 22.04 + ROS 2 Humble with the packages from `scripts/setup_nuc.sh`; the ARM firmware step is skipped if no `gcc-arm-none-eabi` is installed):
+**25 December 2026 — localization update.** The reference car reported
+`imu_ok=False` and no samples on `/imu/data`. Navigation now uses the Mid-360
+gyro when the lidar is enabled. The controller integrates translation from the
+heading at the start of each interval. During a gyro outage it adds wheel
+rotation to the last heading and resumes gyro integration from that estimate.
+
+| Check | Result |
+|-------|--------|
+| Recorded hand-carried turn, replayed with the corrected estimator | −195.8° from the gyro, −194.7° from successive scans, about 0° from the wheels |
+| Stationary scan after restarting and restoring the pose on `arena.yaml` | 83.5% of endpoints within 10 m were within 15 cm of an occupied cell. Median distance 5 cm. |
+| Isolated navigation simulation with reference geometry, simulated gyro and 100 ms scan delay | Goal error 8.1 cm, AMCL position error 1 cm |
+
+The simulation used a temporary test setup. Earlier runs with the stock synthetic
+scan timing showed stale transforms and false goal completion. A powered drive
+with the updated estimator remains to be verified.
+
+The updated packages built on Humble and all **34 unit tests** passed, including
+the new tests for gyro loss and stationary bias calibration.
+
+### Earlier integration results
+
+**Hardware-less checks** (test entry point: `bash scripts/build.sh --full` on Ubuntu 22.04 + ROS 2 Humble with the packages from `scripts/setup_nuc.sh`; the ARM firmware step is skipped if no `gcc-arm-none-eabi` is installed):
 
 | check | result |
 |-------|--------|
@@ -48,7 +69,7 @@ the SLAM/Nav2 stack needs (where the lidar sits) is a static transform.
 |-------|--------|
 | USB CDC link board ↔ NUC: 100 Hz STATUS, 0 CRC errors, telemetry/battery OK | pass |
 | wheels-up direction test: forward `+ − − +`, strafe left `− − + +`, rotate CCW `− − − −`; feedback equals `/wheel_commands` | pass |
-| measured geometry (wheel radius 0.075 m, wheel rectangle 0.25 × 0.25 m, lidar 0.45 m): 0.25 m command → 0.250 m odometry, 0.248 m scan-matched | pass |
+| measured geometry (wheel radius 0.075 m, wheel centre spacing 0.50 × 0.50 m, lidar 0.45 m): 0.25 m command → 0.250 m odometry, 0.248 m scan-matched | pass |
 | low-speed torque fix (`BOARD_SPEED_INTEG_MAX` 600 → 1200): ±0.94 rad/s wheel tracking at 0.1 m/s | pass |
 | slam_toolbox mapping on the real Mid-360 `/scan`: room map built and saved (`maps/arena.{pgm,yaml}`) | pass |
 | AMCL + Nav2 MPPI (Omni): goal sent from RViz reached (`Goal succeeded`), AMCL scan match ≈ 0.85 | pass |
@@ -102,16 +123,21 @@ ros2 launch omnicar_bringup mapping.launch.py use_lidar:=false port:=/dev/pts/N 
 
 ```bash
 ros2 launch omnicar_bringup teleop.launch.py                   # keyboard: i/, j/l, shift+U/O/J/L
-ros2 launch omnicar_bringup mapping.launch.py                   # build a map
+ros2 launch omnicar_bringup mapping.launch.py imu_topic:=/livox/imu  # build a map
 ros2 run omnicar_bringup save_map --install                     # -> maps/arena.{pgm,yaml}
 ros2 launch omnicar_bringup navigation.launch.py                # localize on maps/arena.yaml + navigate
 ros2 run omnicar_bringup goto 1.0 -2.0 90                       # one goal (x m, y m, yaw deg)
 ros2 service call /base_controller/estop std_srvs/srv/SetBool "{data: true}"     # e-stop (latched)
 ```
 
-On the reference car the onboard BMI088 was not detected (`imu_ok=0` in `/diagnostics`); add
-`imu_topic:=/livox/imu` to the launch commands there to fuse the Mid-360 gyro for yaw. (The
-default `/imu/data` comes from the firmware BMI088.)
+Keep the car still until `base_controller` logs `Gyro yaw active` and the bias
+(about five seconds on the reference NUC). Check the scan against the map in RViz
+and use **2D Pose Estimate** after moving the car by hand. The gyro tracks rotation
+while the wheels measure translation.
+
+For mapping with the Mid-360, pass `imu_topic:=/livox/imu` explicitly. For
+navigation this is automatic. With the lidar disabled, navigation uses
+`/imu/data` if the onboard BMI088 is available. Both costmaps use a 0.4 m inflation radius.
 
 ## Reproducing on another car
 
@@ -122,8 +148,8 @@ arm-none-eabi 10.3 for the check build.
 
 1. **Hardware**: parts and wiring — [`docs/hardware.md`](docs/hardware.md). The geometry
    shipped in `config/robot.yaml` is what was measured on the reference car (wheel radius
-   0.075 m, wheel rectangle 0.25 × 0.25 m, lidar 0.45 m above the floor, centred, arrow
-   forward, footprint 0.34 m). Re-measure your chassis with
+   0.075 m, wheel centre spacing 0.50 × 0.50 m (half-spans 0.25 m), lidar 0.45 m above the floor, centred, arrow
+   forward, footprint half-width 0.34 m). Re-measure your chassis with
    [`docs/calibration.md`](docs/calibration.md).
 2. **Firmware**: open the Keil project and flash — [`firmware/omnicar_f4/README.md`](firmware/omnicar_f4/README.md).
 3. **NUC**: `bash scripts/setup_nuc.sh --net-iface <iface>` installs the ROS packages, Livox
@@ -136,7 +162,7 @@ arm-none-eabi 10.3 for the check build.
    odometry, e-stop/link-loss, calibration, lidar, mapping, navigation.
 6. **Map**: the reference map from our car is included as
    `ros2_ws/src/omnicar_bringup/maps/arena.{pgm,yaml}` (`navigation.launch.py` loads it by
-   default); build your own with `mapping.launch.py` + `save_map --install`.
+   default); build your own with `mapping.launch.py imu_topic:=/livox/imu` + `save_map --install`.
 
 The CI workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the GCC firmware
 protocol test, the Python unit tests and a YAML syntax check on every push.
@@ -160,7 +186,7 @@ Launch arguments of `mapping.launch.py` / `navigation.launch.py` / `teleop.launc
 | `use_serial` | true | start `serial_bridge` + `base_controller` (false: only the static lidar TF + mux) |
 | `use_lidar` | mapping/nav: true | Livox driver + `/scan` projection |
 | `port` | `/dev/omnicar` | serial port of the board |
-| `imu_topic` | `/imu/data` | gyro for yaw (`/livox/imu` = Mid-360 IMU) |
+| `imu_topic` | navigation: `auto`, mapping/teleop: `/imu/data` | `auto` selects `/livox/imu` with lidar and `/imu/data` otherwise |
 | `holonomic` | true | false: strafing disabled everywhere |
 | `map` | `maps/arena.yaml` | navigation: map to localize on |
 | `bt` | `nav_bt_omni_mppi.xml` | navigation: behaviour tree (`nav_bt_omni_dwb.xml`, `*_precise.xml`) |

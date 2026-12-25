@@ -58,10 +58,13 @@ def _launch_setup(context, *args, **kwargs):
         nodes.append(Node(
             package="omnicar_base", executable="serial_bridge", name="serial_bridge", output="screen",
             parameters=[{"port": cfg["port"], "wheel_names": list(robot["wheel_names"])}]))
+        # Wheel slip must not pull the Mid-360 heading back after a turn.
+        gyro_params = {"use_imu": True, "imu_topic": cfg["imu_topic"]}
+        if cfg["imu_topic"].lstrip("/") == "livox/imu":
+            gyro_params["yaw_correction_gain"] = 0.0
         nodes.append(Node(
             package="omnicar_base", executable="base_controller", name="base_controller", output="screen",
-            parameters=[robot_config.base_controller_params(robot, holonomic),
-                        {"use_imu": True, "imu_topic": cfg["imu_topic"]}]))
+            parameters=[robot_config.base_controller_params(robot, holonomic), gyro_params]))
 
     # twist_mux output -> velocity_smoother input (navigation.launch.py)
     nodes.append(Node(

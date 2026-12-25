@@ -155,13 +155,25 @@ class YawFusion:
     def bias_ready(self) -> bool:
         return self.bias_count >= self.bias_samples
 
-    def update(self, wz_gyro: float, yaw_wheel: float, dt: float) -> float:
+    def follow_wheels(self, yaw: float, wz_wheel: float, dt: float) -> float:
+        """Bridge an IMU outage from the last fused heading and rebase on return."""
+        self.initialized = False
+        if not self.bias_ready:
+            self.bias_count = 0
+            self.bias_sum = 0.0
+        return wrap_angle(yaw + wz_wheel * dt)
+
+    def update(self, wz_gyro: float, yaw_wheel: float, dt: float, *,
+               stationary: Optional[bool] = None) -> float:
         """Feed one gyro sample (rad/s, sensor frame) and the wheel yaw (rad)."""
         if dt <= 0.0:
             return self.yaw_gyro + self.offset
         rate = wz_gyro * self.gyro_scale
         if not self.bias_ready:
-            # Robot assumed stationary: the measured rate is bias.
+            if stationary is False or abs(rate) > 0.05:
+                self.bias_sum = 0.0
+                self.bias_count = 0
+                return yaw_wheel
             self.bias_sum += rate
             self.bias_count += 1
             if self.bias_count >= self.bias_samples:
@@ -172,6 +184,9 @@ class YawFusion:
             self.offset = 0.0
             self.initialized = True
             return yaw_wheel
+        # Suppress bias drift only when both encoders and gyro indicate rest.
+        if stationary and abs(rate - self.bias) < 0.005:
+            return wrap_angle(self.yaw_gyro + self.offset)
         self.yaw_gyro = wrap_angle(self.yaw_gyro + (rate - self.bias) * dt)
         error = wrap_angle(yaw_wheel - self.yaw_gyro - self.offset)
         self.offset += self.correction_gain * error * dt

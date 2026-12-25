@@ -40,8 +40,9 @@ ros2 topic echo /diagnostics      # second terminal
 
 Pass criteria (`omnicar_base/serial_bridge`):
 `level=OK`, `mcu_online=True`, `status_rate_hz`≈100, `crc_errors=0`, `vbat_v`≈battery,
-`usb_configured=True`, `host_port_open=True`, `imu_ok=True`, `can_fault=False`, `rc_online=False`,
-`rc_mode=False`, `motor_temp_c` plausible.
+`usb_configured=True`, `host_port_open=True`, `can_fault=False`, `rc_online=False`,
+`rc_mode=False`, `motor_temp_c` plausible. Check `imu_ok` separately. If false,
+the board supplies no gyro samples. Use the Mid-360 for heading as described below.
 
 ```bash
 ros2 topic hz /wheel_feedback     # ~100 Hz
@@ -108,7 +109,7 @@ frame set to `odom` the walls stay put while the car turns (follow the `livox_fr
 ## 7. Mapping
 
 ```bash
-ros2 launch omnicar_bringup mapping.launch.py            # teleop + slam_toolbox + RViz
+ros2 launch omnicar_bringup mapping.launch.py imu_topic:=/livox/imu            # teleop + slam_toolbox + RViz
 ros2 run omnicar_bringup save_map --install              # when done: maps/arena.{pgm,yaml}
 ```
 
@@ -122,6 +123,9 @@ doubled rooms, the origin yaw in `arena.yaml` is `0.0` (always written that way)
 ros2 launch omnicar_bringup navigation.launch.py         # map: maps/arena.yaml by default
 ```
 
+Wait for `Gyro yaw active` with the car stationary. Navigation selects `/livox/imu`
+with the lidar enabled. After carrying the car, set the pose again.
+
 1. Set the initial pose ("2D Pose Estimate" in RViz, or
    `ros2 run omnicar_bringup seed_amcl X Y YAW_DEG`).
 2. Send a goal 1–2 m away (the "Nav2 Goal" tool, or `ros2 run omnicar_bringup goto X Y YAW_DEG`).
@@ -133,7 +137,7 @@ ros2 launch omnicar_bringup navigation.launch.py         # map: maps/arena.yaml 
 
 The shipped `nav2_params.yaml` is the conservative stage-1 setting
 (`FollowPathMPPI.vx_max: 0.6`, `vy_max: 0.4`, `wz_max: 1.0`,
-`velocity_smoother.max_velocity: [0.6, 0.4, 1.0]`, `inflation_radius: 0.5` m). For the very
+`velocity_smoother.max_velocity: [0.6, 0.4, 1.0]`, `inflation_radius: 0.4` m). For the very
 first autonomous runs lower the speed further (e.g. `vx_max: 0.4`, `wz_max: 0.8`) and keep a
 hand on the e-stop. Raise the limits step by step. If the AMCL pose arrow sits on a wrong
 heading (scan points not on the walls), re-seed with "2D Pose Estimate" / `seed_amcl`;
@@ -144,9 +148,9 @@ tight goal tolerance for single goals: `goto X Y YAW --precise` (3 cm).
 
 ## 9. What the automated checks already covered
 
-Everything that does not need the car is verified on the development machine
+The earlier development-machine checks covered the following
 (`bash scripts/build.sh --full`): firmware compiles for ARM and passes the protocol vectors;
-ROS packages build; 32 unit tests; a fake MCU over a pty drives the real `serial_bridge` and
+ROS packages build; 32 unit tests (now 34); a fake MCU over a pty drives the real `serial_bridge` and
 `base_controller` (odometry, e-stop, timeouts, link loss); and a simulated room + lidar runs the
 real launch files through mapping → save → localization → a Nav2 goal reached. What those tests
 cannot cover: motor tuning, wheel slip, the real lidar's noise, network setup, and the physical
